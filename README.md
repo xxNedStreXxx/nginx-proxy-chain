@@ -26,25 +26,26 @@ Windows PowerShell вместо `cp`: `Copy-Item .env.example .env`. Файл `.
 ## Архитектура стенда
 
 ```mermaid
-flowchart LR
-    Client([Клиент / curl]) -->|127.0.0.1:8080| N1[nginx1\nВходной узел]
+flowchart TB
+    Client([Клиент / curl]) -->|127.0.0.1:8080| N1
 
     subgraph ProxyChain [Прокси-цепочка и приложение]
         direction LR
-        N1 -->|X-Next-Hop| N2[nginx2]
+        N1[nginx1<br/>Входной узел] -->|X-Next-Hop| N2[nginx2]
         N2 -->|X-Next-Hop| N3[nginx3]
-        N3 --> App[app\nBackend]
+        N3 --> App[app<br/>Backend]
         N1 -.->|Прямой маршрут| App
     end
 
     subgraph Observability [Мониторинг и логирование]
-        direction TB
-        Exp[NGINX Exporter] -->|stub_status :8090| N1 & N2 & N3
-        Prom[Prometheus\n127.0.0.1:9090] -->|Сбор метрик| Exp
-        Promtail[Promtail] -.->|Docker socket :ro| ProxyChain
-        Promtail -->|Отправка логов| Loki[Loki\n127.0.0.1:3100]
-        Grafana[Grafana\n127.0.0.1:3000] --> Prom & Loki
+        direction LR
+        Exp[NGINX Exporter] -->|Сбор метрик| Prom[Prometheus<br/>127.0.0.1:9090]
+        Promtail[Promtail] -->|Отправка логов| Loki[Loki<br/>127.0.0.1:3100]
+        Prom & Loki --> Grafana[Grafana<br/>127.0.0.1:3000]
     end
+
+    Exp -.->|stub_status :8090| N1 & N2 & N3
+    Promtail -.->|Docker socket :ro| N1 & N2 & N3 & App
 ```
 
 ## Маршрутизация
