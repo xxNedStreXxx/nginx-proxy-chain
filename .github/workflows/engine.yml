@@ -40,7 +40,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          trap 'docker compose down' EXIT
           for attempt in {1..30}; do
             if curl --silent --fail http://127.0.0.1:8080/ >/dev/null; then
               break
@@ -59,3 +58,26 @@ jobs:
             -H 'X-Next-Hop: attacker.example' \
             http://127.0.0.1:8080/)
           test "$status" = "400"
+
+      - name: Test node outage and recovery
+        shell: bash
+        run: |
+          set -euo pipefail
+          trap 'docker compose start nginx2 >/dev/null 2>&1 || true; docker compose down' EXIT
+          docker compose stop nginx2
+          status=$(curl --silent --output /dev/null --write-out '%{http_code}' \
+            --max-time 10 \
+            -H 'X-Next-Hop: nginx2 nginx3 app' \
+            http://127.0.0.1:8080/ || true)
+          test "$status" = "502"
+          docker compose start nginx2
+          recovered=0
+          for attempt in {1..30}; do
+            status=$(curl --silent --output /dev/null --write-out '%{http_code}' \
+              --max-time 5 \
+              -H 'X-Next-Hop: nginx2 nginx3 app' \
+              http://127.0.0.1:8080/ || true)
+            if [ "$status" = "200" ]; then recovered=1; break; fi
+            sleep 2
+          done
+          test "$recovered" = "1"
