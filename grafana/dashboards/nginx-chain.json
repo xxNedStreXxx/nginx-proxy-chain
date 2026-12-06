@@ -1,0 +1,17 @@
+{
+  "uid": "nginx-chain",
+  "title": "Nginx Proxy Chain",
+  "schemaVersion": 42,
+  "version": 1,
+  "refresh": "15s",
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Requests per second",
+      "gridPos": {"h": 8, "w": 24, "x": 0, "y": 0},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [{"expr": "sum(rate(nginx_http_requests_total[5m]))", "refId": "A"}]
+    }
+  ]
+}
