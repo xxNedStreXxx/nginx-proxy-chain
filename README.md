@@ -45,6 +45,7 @@ flowchart LR
         Promtail -->|Отправка логов| Loki[Loki\n127.0.0.1:3100]
         Grafana[Grafana\n127.0.0.1:3000] --> Prom & Loki
     end
+```
 
 ## Маршрутизация
 
