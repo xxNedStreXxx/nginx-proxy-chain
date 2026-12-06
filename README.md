@@ -39,13 +39,13 @@ flowchart TB
 
     subgraph Observability [Мониторинг и логирование]
         direction LR
-        Exp[NGINX Exporter] -->|Сбор метрик| Prom[Prometheus<br/>127.0.0.1:9090]
-        Promtail[Promtail] -->|Отправка логов| Loki[Loki<br/>127.0.0.1:3100]
+        Exp[NGINX Exporter<br/>stub_status :8090] -->|Метрики| Prom[Prometheus<br/>127.0.0.1:9090]
+        Promtail[Promtail<br/>Docker socket :ro] -->|Логи| Loki[Loki<br/>127.0.0.1:3100]
         Prom & Loki --> Grafana[Grafana<br/>127.0.0.1:3000]
     end
 
-    Exp -.->|stub_status :8090| N1 & N2 & N3
-    Promtail -.->|Docker socket :ro| N1 & N2 & N3 & App
+    N2 -.-> Exp
+    N3 -.-> Promtail
 ```
 
 ## Маршрутизация
