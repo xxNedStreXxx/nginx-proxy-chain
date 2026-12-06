@@ -22,12 +22,14 @@ jobs:
             -v "$PWD/nginx/nginx.conf:/etc/nginx/nginx.conf:ro" \
             nginx:1.28-alpine nginx -t
 
-      - name: Validate Prometheus configuration
+           - name: Validate Prometheus configuration
         run: |
           docker run --rm \
+            --entrypoint promtool \
             -v "$PWD/prometheus.yml:/etc/prometheus/prometheus.yml:ro" \
             prom/prometheus:v3.4.1 \
-            promtool check config /etc/prometheus/prometheus.yml
+            check config /etc/prometheus/prometheus.yml
+
 
       - name: Validate dashboard JSON
         run: python -m json.tool grafana/dashboards/nginx-chain.json >/dev/null
