@@ -1,5 +1,3 @@
 ---
-proxy_port: 8081
-next_proxy_host: 127.0.0.1
-next_proxy_port: 80
-nginx_worker_connections: 1024
+# The next hop is intentionally mandatory; define it in inventory/group_vars.
+proxy_port: 80

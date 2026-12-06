@@ -6,16 +6,22 @@
 
 ## Быстрый запуск
 
+Требуются Docker Engine с Compose Plugin (Linux) или Docker Desktop (Windows/macOS).
+
 ```bash
 git clone https://github.com/xxNedStreXxx/nginx-proxy-chain.git
 cd nginx-proxy-chain
 cp .env.example .env
-# Измените GRAFANA_ADMIN_PASSWORD в .env
+# Откройте .env и задайте длинный уникальный пароль Grafana
 docker compose config
-docker compose up -d
+docker compose pull
+docker compose up -d --wait
+docker compose ps
 ```
 
-Входной NGINX доступен на `http://localhost:8080`. Grafana — `http://localhost:3000`, Prometheus — `http://localhost:9090`, Loki readiness — `http://localhost:3100/ready`. Интерфейсы мониторинга привязаны к localhost.
+Windows PowerShell вместо `cp`: `Copy-Item .env.example .env`. Файл `.env` исключён из Git и не должен попадать в коммиты.
+
+Входной NGINX доступен только на loopback хоста: `http://127.0.0.1:8080` (также `http://localhost:8080`). Grafana — `http://localhost:3000`, Prometheus — `http://localhost:9090`, Loki readiness — `http://localhost:3100/ready`. Интерфейсы мониторинга привязаны к localhost.
 
 ## Маршрутизация
 
@@ -45,7 +51,7 @@ curl -i -H 'X-Next-Hop: nginx2 nginx3 app' http://localhost:8080/
 
 ## Ansible
 
-Роль `ansible/roles/nginx_proxy` разворачивает простой однозвенный reverse proxy на Debian/Ubuntu. Параметры `proxy_port`, `next_proxy_host`, `next_proxy_port` задаются в inventory. Конфигурация проверяется `nginx -t` до замены файла; reload выполняется handler-ом только при изменении.
+Роль `ansible/roles/nginx_proxy` разворачивает простой однозвенный reverse proxy на Debian/Ubuntu. `next_proxy_host` и `next_proxy_port` обязательны и должны быть заданы в inventory/group_vars; роль завершится ошибкой, если они не заданы или порт вне диапазона. `proxy_port` по умолчанию равен 80. Конфигурация проверяется NGINX до установки; reload выполняется handler-ом при изменении.
 
 ```ini
 [proxy_nodes]
@@ -58,7 +64,20 @@ ansible-playbook -i inventory.ini ansible/deploy.yml
 
 ## Проверки
 
-GitHub Actions проверяет Compose-конфигурацию, `nginx -t`, `promtool check config` и синтаксис JSON dashboard. Интеграционные тесты цепочки и отказов следует добавить отдельно перед production-использованием.
+GitHub Actions проверяет Compose-конфигурацию, `nginx -t`, `promtool check config` и синтаксис JSON dashboard. Затем запускает стенд и проверяет прямую маршрутизацию, цепочку `nginx2 -> nginx3 -> app`, обнаружение цикла (508), отклонение неизвестного узла (400), отказ при остановке `nginx2` (ожидается 502) и восстановление маршрута после запуска узла (ожидается 200).
+
+Те же проверки отказа можно выполнить вручную из корня проекта (Linux/macOS/Git Bash):
+
+```bash
+docker compose stop nginx2
+curl -i -H 'X-Next-Hop: nginx2 nginx3 app' http://127.0.0.1:8080/
+# Пока nginx2 остановлен, ожидается HTTP 502
+docker compose start nginx2
+# Повторять запрос, пока не вернётся HTTP 200
+curl -i -H 'X-Next-Hop: nginx2 nginx3 app' http://127.0.0.1:8080/
+```
+
+Эти smoke-тесты подтверждают базовое поведение в CI, но не заменяют нагрузочные, security- и disaster-recovery испытания.
 
 ## License
 

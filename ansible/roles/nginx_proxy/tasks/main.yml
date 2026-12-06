@@ -1,11 +1,25 @@
 ---
-- name: Install Nginx
+- name: Validate required proxy settings
+  ansible.builtin.assert:
+    that:
+      - next_proxy_host is defined
+      - next_proxy_host | string | length > 0
+      - next_proxy_port is defined
+      - next_proxy_port | int > 0
+      - next_proxy_port | int < 65536
+      - proxy_port | int > 0
+      - proxy_port | int < 65536
+    fail_msg: >-
+      Define next_proxy_host and next_proxy_port for every proxy node;
+      ports must be between 1 and 65535.
+
+- name: Install NGINX
   ansible.builtin.apt:
     name: nginx
     state: present
     update_cache: true
 
-- name: Deploy Nginx configuration (validate before replacing)
+- name: Render NGINX configuration
   ansible.builtin.template:
     src: nginx.conf.j2
     dest: /etc/nginx/nginx.conf
@@ -13,10 +27,4 @@
     group: root
     mode: '0644'
     validate: 'nginx -t -c %s'
-  notify: Reload Nginx
-
-- name: Ensure Nginx is enabled and running
-  ansible.builtin.service:
-    name: nginx
-    state: started
-    enabled: true
+  notify: Reload nginx
