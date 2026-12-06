@@ -23,6 +23,29 @@ Windows PowerShell вместо `cp`: `Copy-Item .env.example .env`. Файл `.
 
 Входной NGINX доступен только на loopback хоста: `http://127.0.0.1:8080` (также `http://localhost:8080`). Grafana — `http://localhost:3000`, Prometheus — `http://localhost:9090`, Loki readiness — `http://localhost:3100/ready`. Интерфейсы мониторинга привязаны к localhost.
 
+## Архитектура стенда
+
+```mermaid
+flowchart LR
+    Client([Клиент / curl]) -->|127.0.0.1:8080| N1[nginx1\nВходной узел]
+
+    subgraph ProxyChain [Прокси-цепочка и приложение]
+        direction LR
+        N1 -->|X-Next-Hop| N2[nginx2]
+        N2 -->|X-Next-Hop| N3[nginx3]
+        N3 --> App[app\nBackend]
+        N1 -.->|Прямой маршрут| App
+    end
+
+    subgraph Observability [Мониторинг и логирование]
+        direction TB
+        Exp[NGINX Exporter] -->|stub_status :8090| N1 & N2 & N3
+        Prom[Prometheus\n127.0.0.1:9090] -->|Сбор метрик| Exp
+        Promtail[Promtail] -.->|Docker socket :ro| ProxyChain
+        Promtail -->|Отправка логов| Loki[Loki\n127.0.0.1:3100]
+        Grafana[Grafana\n127.0.0.1:3000] --> Prom & Loki
+    end
+
 ## Маршрутизация
 
 Заголовок `X-Next-Hop` содержит последовательность имён узлов через пробел. Допустимые значения: `nginx1`, `nginx2`, `nginx3`, `app`. На каждом узле используется только allowlist; произвольные адреса назначения не принимаются.
