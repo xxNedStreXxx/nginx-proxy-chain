@@ -1,6 +1,4 @@
-# Copyright (c) 2026 xxNedStreXxx. All rights reserved.
-# Licensed under the MIT License. See LICENSE file in the project root for full license information.
-version: '3.8'
+name: nginx-proxy-chain
 
 networks:
   chain_net:
@@ -8,224 +6,122 @@ networks:
       config:
         - subnet: 172.20.0.0/24
 
+volumes:
+  prometheus_data:
+  loki_data:
+  grafana_data:
+  promtail_positions:
+
 services:
   app:
-    image: containous/whoami:v1.5.0
-    container_name: app
+    image: traefik/whoami:v1.10.3
     restart: unless-stopped
-    deploy:
-      resources:
-        limits:
-          cpus: '0.25'
-          memory: 64M
-        reservations:
-          memory: 32M
     networks:
       chain_net:
         ipv4_address: 172.20.0.10
-        aliases:
-          - app
+        aliases: [app]
 
   nginx1:
-    image: nginx:alpine
-    container_name: nginx1
-    hostname: nginx1
+    image: nginx:1.28-alpine
     restart: unless-stopped
-    deploy:
-      resources:
-        limits:
-          cpus: '0.25'
-          memory: 64M
-        reservations:
-          memory: 32M
+    hostname: nginx1
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    ports:
+      - "8080:80"
     networks:
       chain_net:
         ipv4_address: 172.20.0.11
-        aliases:
-          - nginx1
-
-  nginx1-exporter:
-    image: nginx/nginx-prometheus-exporter:latest
-    container_name: nginx1-exporter
-    restart: unless-stopped
-    deploy:
-      resources:
-        limits:
-          cpus: '0.10'
-          memory: 32M
-    command: ["-nginx.scrape-uri=http://nginx1:8090/metrics"]
-    networks:
-      chain_net:
-        ipv4_address: 172.20.0.21
-        aliases:
-          - nginx1-exporter
+        aliases: [nginx1]
 
   nginx2:
-    image: nginx:alpine
-    container_name: nginx2
-    hostname: nginx2
+    image: nginx:1.28-alpine
     restart: unless-stopped
-    deploy:
-      resources:
-        limits:
-          cpus: '0.25'
-          memory: 64M
-        reservations:
-          memory: 32M
+    hostname: nginx2
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
     networks:
       chain_net:
         ipv4_address: 172.20.0.12
-        aliases:
-          - nginx2
-
-  nginx2-exporter:
-    image: nginx/nginx-prometheus-exporter:latest
-    container_name: nginx2-exporter
-    restart: unless-stopped
-    deploy:
-      resources:
-        limits:
-          cpus: '0.10'
-          memory: 32M
-    command: ["-nginx.scrape-uri=http://nginx2:8090/metrics"]
-    networks:
-      chain_net:
-        ipv4_address: 172.20.0.22
-        aliases:
-          - nginx2-exporter
+        aliases: [nginx2]
 
   nginx3:
-    image: nginx:alpine
-    container_name: nginx3
-    hostname: nginx3
+    image: nginx:1.28-alpine
     restart: unless-stopped
-    deploy:
-      resources:
-        limits:
-          cpus: '0.25'
-          memory: 64M
-        reservations:
-          memory: 32M
+    hostname: nginx3
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
     networks:
       chain_net:
         ipv4_address: 172.20.0.13
-        aliases:
-          - nginx3
+        aliases: [nginx3]
+
+  nginx1-exporter:
+    image: nginx/nginx-prometheus-exporter:1.4.2
+    restart: unless-stopped
+    command: ["--nginx.scrape-uri=http://nginx1:8090/metrics"]
+    networks: [chain_net]
+    depends_on: [nginx1]
+
+  nginx2-exporter:
+    image: nginx/nginx-prometheus-exporter:1.4.2
+    restart: unless-stopped
+    command: ["--nginx.scrape-uri=http://nginx2:8090/metrics"]
+    networks: [chain_net]
+    depends_on: [nginx2]
 
   nginx3-exporter:
-    image: nginx/nginx-prometheus-exporter:latest
-    container_name: nginx3-exporter
+    image: nginx/nginx-prometheus-exporter:1.4.2
     restart: unless-stopped
-    deploy:
-      resources:
-        limits:
-          cpus: '0.10'
-          memory: 32M
-    command: ["-nginx.scrape-uri=http://nginx3:8090/metrics"]
-    networks:
-      chain_net:
-        ipv4_address: 172.20.0.23
-        aliases:
-          - nginx3-exporter
+    command: ["--nginx.scrape-uri=http://nginx3:8090/metrics"]
+    networks: [chain_net]
+    depends_on: [nginx3]
+
+  prometheus:
+    image: prom/prometheus:v3.4.1
+    restart: unless-stopped
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.path=/prometheus"]
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    networks: [chain_net]
+    depends_on: [nginx1-exporter, nginx2-exporter, nginx3-exporter]
+
+  loki:
+    image: grafana/loki:3.5.1
+    restart: unless-stopped
+    command: ["-config.file=/etc/loki/local-config.yaml"]
+    volumes:
+      - loki_data:/loki
+    ports:
+      - "127.0.0.1:3100:3100"
+    networks: [chain_net]
 
   promtail:
-    image: grafana/promtail:latest
-    container_name: promtail
+    image: grafana/promtail:3.5.1
     restart: unless-stopped
-    deploy:
-      resources:
-        limits:
-          cpus: '0.15'
-          memory: 48M
+    command: ["-config.file=/etc/promtail/config.yml"]
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - ./promtail-config.yml:/etc/promtail/config.yml:ro
-    command: ["-config.file=/etc/promtail/config.yml"]
-    networks:
-      chain_net:
-        ipv4_address: 172.20.0.30
-        aliases:
-          - promtail
+      - promtail_positions:/tmp
+    networks: [chain_net]
+    depends_on: [loki]
 
-  prometheus:
-    image: prom/prometheus:latest
-    container_name: prometheus
+  grafana:
+    image: grafana/grafana:12.0.2
     restart: unless-stopped
-    deploy:
-      resources:
-        limits:
-          cpus: '0.25'
-          memory: 128M
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-change-this-password}
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
     volumes:
-      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
-    networks:
-      chain_net:
-        ipv4_address: 172.20.0.90
-        aliases:
-          - prometheus
-
-  loki:
-    image: grafana/loki:2.9.10
-    container_name: loki
-    restart: unless-stopped
-    deploy:
-      resources:
-        limits:
-          cpus: '0.25'
-          memory: 128M
-    command: ["-config.file=/etc/loki/local-config.yaml", "-server.http-listen-address=0.0.0.0"]
-    networks:
-      chain_net:
-        ipv4_address: 172.20.0.55
-        aliases:
-          - loki
-
-            # --- ВИЗУАЛИЗАЦИЯ И ДАШБОРДЫ ---
-            grafana:
-              image: grafana/grafana-oss:latest
-              container_name: grafana
-              restart: unless-stopped
-              deploy:
-                resources:
-                  limits:
-                    cpus: '0.25'
-                    memory: 128M
-              environment:
-                - GF_AUTH_ANONYMOUS_ENABLED=true
-                - GF_AUTH_ANONYMOUS_ORG_ROLE=Admin
-              volumes:
-                - ./grafana/datasources:/etc/grafana/provisioning/datasources:ro
-                # НАДО ДОБАВИТЬ ЭТУ СТРОКУ: пробрасываем папку с дашбордами
-                - ./grafana/dashboards:/etc/grafana/provisioning/dashboards:ro
-              ports:
-                - "3000:3000"
-              networks:
-                chain_net:
-                  ipv4_address: 172.20.0.110
-                  aliases:
-                    - grafana
-
-
-  curl_client:
-    image: curlimages/curl:latest
-    container_name: curl_client
-    entrypoint: ["tail", "-f", "/dev/null"]
-    restart: unless-stopped
-    deploy:
-      resources:
-        limits:
-          cpus: '0.10'
-          memory: 32M
-        reservations:
-          memory: 16M
-    networks:
-      chain_net:
-        ipv4_address: 172.20.0.50
-        aliases:
-          - curl_client
+      - grafana_data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "127.0.0.1:3000:3000"
+    networks: [chain_net]
+    depends_on: [prometheus, loki]

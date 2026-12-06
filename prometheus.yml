@@ -1,0 +1,11 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: nginx-exporters
+    static_configs:
+      - targets:
+          - nginx1-exporter:9113
+          - nginx2-exporter:9113
+          - nginx3-exporter:9113
